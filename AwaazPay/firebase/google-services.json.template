@@ -1,0 +1,11 @@
+{
+  "_comment": "TEMPLATE ONLY. Download the real file from Firebase Console > Project settings > Your apps > Android (package com.awaazpay.app) and save it as android/app/google-services.json",
+  "project_info": { "project_number": "000000000000", "project_id": "your-project-id", "storage_bucket": "your-project-id.appspot.com" },
+  "client": [
+    {
+      "client_info": { "mobilesdk_app_id": "1:000000000000:android:0000000000000000", "android_client_info": { "package_name": "com.awaazpay.app" } },
+      "api_key": [ { "current_key": "YOUR_ANDROID_API_KEY" } ]
+    }
+  ],
+  "configuration_version": "1"
+}

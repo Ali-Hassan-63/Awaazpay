@@ -1,0 +1,72 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function isOwner(uid) { return signedIn() && request.auth.uid == uid; }
+
+    // users/{uid}: profile + salted PIN hash. Owner only. Never deletable from the client.
+    match /users/{uid} {
+      allow read: if isOwner(uid);
+      allow create: if isOwner(uid) && request.resource.data.uid == uid;
+      allow update: if isOwner(uid) && request.resource.data.uid == uid
+                    && request.resource.data.email == resource.data.email;
+      allow delete: if false;
+    }
+
+    // wallets/{uid}: owner can read; balance may only DECREASE (a debit) and never go negative.
+    // NOTE: for production, move debits to a Cloud Function / callable so the client cannot write balances at all.
+    match /wallets/{uid} {
+      allow read: if isOwner(uid);
+      allow create: if isOwner(uid)
+                    && request.resource.data.userId == uid
+                    && request.resource.data.currency == 'PKR'
+                    && request.resource.data.balance is number
+                    && request.resource.data.balance <= 25000;
+      allow update: if isOwner(uid)
+                    && request.resource.data.userId == uid
+                    && request.resource.data.currency == 'PKR'
+                    && request.resource.data.balance is number
+                    && request.resource.data.balance >= 0
+                    && request.resource.data.balance < resource.data.balance;
+      allow delete: if false;
+    }
+
+    // transactions/{txId}: immutable ledger rows. txId == client idempotency key (duplicate protection).
+    match /transactions/{txId} {
+      allow get: if signedIn() && (resource == null || resource.data.userId == request.auth.uid);
+      allow list: if signedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isOwner(request.resource.data.userId)
+                    && request.resource.data.id == txId
+                    && request.resource.data.amount is number
+                    && request.resource.data.amount > 0
+                    && request.resource.data.amount <= 50000
+                    && request.resource.data.type in ['sendMoney', 'billPayment', 'mobileRecharge']
+                    && request.resource.data.status in ['successful', 'pending', 'failed']
+                    && request.resource.data.keys().hasAll(['id', 'userId', 'type', 'amount', 'recipientName', 'status', 'timestamp', 'reference']);
+      allow update, delete: if false;
+    }
+
+    match /recipients/{id} {
+      allow read: if signedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isOwner(request.resource.data.userId);
+      allow update, delete: if signedIn() && resource.data.userId == request.auth.uid;
+    }
+
+    // bills/{id}: read-only reference data (simulated biller directory).
+    match /bills/{id} {
+      allow read: if signedIn();
+      allow write: if false;
+    }
+
+    match /notifications/{id} {
+      allow read: if signedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isOwner(request.resource.data.userId);
+      allow update, delete: if signedIn() && resource.data.userId == request.auth.uid;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
